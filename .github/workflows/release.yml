@@ -1,12 +1,7 @@
 name: Release Plugin
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - '**/*.mdx'
-      - 'docs/**'
+  # Coordinate plugin releases with Songloft Home.
   workflow_dispatch:
 
 permissions:
