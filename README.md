@@ -1,3 +1,12 @@
+# 小米音箱插件已迁入 Songloft Home
+
+**[前往新仓库](https://github.com/zhaodongxx/Songloft-Home) · [下载完整安装包](https://github.com/zhaodongxx/Songloft-Home/releases/latest) · [查看插件源码](https://github.com/zhaodongxx/Songloft-Home/tree/main/plugins/miot)**
+
+从 v0.3.0 开始，插件、管理端和安装文档在一个仓库维护。请到新仓库报告问题。已有用户请先备份插件和配置，再使用新版本附带的安装包。此仓库仅保留迁移前的代码和历史。
+
+<details>
+<summary>历史版本说明（适用于 Home 0.2.0-beta）</summary>
+
 # Songloft Home · 小米音箱插件
 
 [开始安装](https://github.com/zhaodongxx/Songloft-Home#怎么安装) · [手机管理端](https://github.com/zhaodongxx/Songloft-Home) · [上游 MIoT](https://github.com/songloft-org/songloft-plugin-miot)
@@ -198,3 +207,5 @@ hanxi
 ## License
 
 Apache-2.0 © 2026 hanxi
+
+</details>
