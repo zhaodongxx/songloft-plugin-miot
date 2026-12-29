@@ -11,7 +11,7 @@ import {
 } from '../conversation/query';
 /** 监听只提交任务；每设备最新消息使旧分析失效。 */
 export class VoiceDispatcher {
-  family?: (msg:ConversationMessage,text:string,current:()=>boolean)=>Promise<void>;
+  family?: (msg:ConversationMessage,text:string,current:()=>boolean)=>Promise<void|false>;
   private versions = new Map<string, number>();
   private seen = new Map<string, number>();
   private closed = false;
@@ -54,7 +54,8 @@ export class VoiceDispatcher {
     void this.dispatch(message, text, current).catch(error => songloft.log.warn(`[VoiceDispatcher] failed=${String(error)}`));
   }
   private async dispatch(message: ConversationMessage, text: string, current: () => boolean): Promise<void> {
-    if(this.family) return this.family(message,text,current);
+    if(this.family && await this.family(message,text,current)!==false) return;
+    if(!current())return;
     const account = message.account_id, device = message.device_id;
     const config = await this.config.getChatConfig().catch(error => {
       songloft.log.warn(`[VoiceDispatcher] chat_config_failed=${String(error)}`);

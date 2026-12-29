@@ -100,6 +100,7 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
       getOrFetchDeviceStatus: async (a, d, fetcher) => fetcher(),
     },
     "../conversation/query": { traceConversation: () => {} },
+    "./family_state": load("voicecmd/family_state.ts"),
     "./family_rules": load("voicecmd/family_rules.ts", {
       "../sleep_timer": load("sleep_timer/index.ts"),
     }),
@@ -108,10 +109,15 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
     oldFetch = globalThis.fetch;
   const storage = new Map();
   globalThis.songloft = {
-    storage: { get: async k => storage.get(k), set: async (k,v) => storage.set(k,v) },
+    storage: {
+      get: async (k) => storage.get(k),
+      set: async (k, v) => storage.set(k, v),
+    },
     log: { info: () => {} },
   };
-  globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
+  globalThis.fetch = async () => {
+    throw Error("no network");
+  };
   let post,
     queue,
     code = 3;
@@ -119,12 +125,19 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
   const close = installFamily(
     { post: (path, f) => (post = f) },
     dispatcher,
-    {},
+    {
+      getConfig: async () => ({ voice_command_enabled: true }),
+      getChatConfig: async () => ({ enabled: true }),
+      getCustomVoiceCommands: async () => [],
+    },
     {
       cancelPendingResume: () => calls.push("cancel"),
       cancelSleepTimer: () => calls.push("timer"),
     },
-    { cancel: async (a, d, close, resume) => calls.push("chat:" + resume) },
+    {
+      status: () => ({ phase: "idle" }),
+      cancel: async (a, d, close, resume) => calls.push("chat:" + resume),
+    },
     {
       get: () => queue,
       cancelHourlyResumes: () => calls.push("hourly"),
@@ -146,10 +159,32 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
     },
   );
   try {
-    assert.equal((await post({op:"pairHome",key:"invalid"})).error,"family");
-    assert.equal(storage.size,0);
-    assert.deepEqual(await post({op:"pairHome",key:"a".repeat(64)}),{paired:true});
-    assert.equal(storage.get("home_bridge_v1"),"a".repeat(64));
+    assert.equal(
+      await dispatcher.family(
+        { account_id: "a", device_id: "d" },
+        "开灯",
+        () => true,
+      ),
+      false,
+    );
+    assert.equal(
+      (await post({ op: "publishProfile", profile: {} })).error,
+      "family",
+    );
+    globalThis.songloft.playlists = { list: async () => [] };
+    assert.deepEqual(await post({ op: "publishProfile", profile: demo() }), {
+      saved: true,
+    });
+    for (const [text, route] of [
+      ["播放毛毛虫", "music"],
+      ["毛毛虫", "music"],
+      ["播放绘本", "music"],
+      ["天气怎么样", "native"],
+      ["打开客厅灯", "native"],
+      ["小智为什么有彩虹", "ai"],
+    ]) {
+      assert.equal((await post({ op: "simulate", text })).route, route, text);
+    }
     assert.equal((await post({ op: "speaker" })).state, "stopped");
     code = 1;
     const live = await post({ op: "speaker" });
@@ -201,7 +236,7 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
       dispatcher,
       {},
       {},
-      { cancel: async () => {} },
+      { status: () => ({ phase: "idle" }), cancel: async () => {} },
       pm,
       {},
     );
@@ -227,5 +262,55 @@ test("hard stop cancels resume, timer, chat and directly stops the speaker with 
     close();
     globalThis.songloft = old;
     globalThis.fetch = oldFetch;
+  }
+});
+
+function demo() {
+  return {
+    roles: [{ name: "小智", words: ["小智"], prompt: "简短回答" }],
+    turns: 3,
+    limit: 512,
+    tracks: [
+      { id: 1, title: "饥饿的毛毛虫", aliases: "毛毛虫", tags: "绘本" },
+      { id: 2, title: "月亮", tags: "绘本" },
+    ],
+    offset: 480,
+    prices: [1, 1, 1],
+    budget: 0.01,
+    stop: true,
+    spent: 0,
+    month: "",
+    offpeak: false,
+  };
+}
+test("reload profile, offline budget, event replay and detachment", async () => {
+  const { runtime, lookup } = load("voicecmd/family_state.ts");
+  const store = new Map(),
+    prev = globalThis.songloft;
+  globalThis.songloft = {
+    storage: {
+      get: async (k) => store.get(k),
+      set: async (k, v) => store.set(k, v),
+    },
+  };
+  try {
+    const a = runtime();
+    await a.publish(demo());
+    await a.record("usage", {
+      usage: { prompt_tokens: 20000, completion_tokens: 5 },
+    });
+    const b = runtime(),
+      s = await b.setup();
+    assert.equal(s.blocked, true);
+    assert.deepEqual(lookup(s, "毛毛虫", true), [1]);
+    assert.deepEqual(lookup(s, "标签绘本", false), [1, 2]);
+    assert.deepEqual(lookup(s, "未知", false), []);
+    const first = (await b.pull()).events[0];
+    assert.equal((await b.pull()).events[0].key, first.key);
+    assert.deepEqual((await b.pull(first.key)).events, []);
+    await b.publish(null);
+    assert.equal(await runtime().profile(), null);
+  } finally {
+    globalThis.songloft = prev;
   }
 });

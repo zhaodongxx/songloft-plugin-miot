@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/songloft-org/plugin-toolchain/main/schemas/plugin.schema.json",
   "name": "家庭音箱 · Home",
-  "version": "2026.12.29.109",
+  "version": "2026.12.29.110",
   "description": "Songloft Home 非官方增强版，支持家庭曲库、语音分流与 AI 角色",
   "author": "zhaodongxx (community fork of Songloft Team)",
   "homepage": "https://github.com/zhaodongxx/songloft-plugin-miot/tree/home/realtime",

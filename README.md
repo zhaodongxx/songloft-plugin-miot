@@ -1,12 +1,37 @@
-# Songloft Home · 小米音箱家庭增强版
+# 小米音箱插件 · 家庭增强版
 
-本分支是 [Songloft MIoT](https://github.com/songloft-org/songloft-plugin-miot) 的非官方扩展，基于 9bffdb6，保留 Apache-2.0 许可证和上游历史。[安装与手机端](https://github.com/zhaodongxx/songloft-home)
+[中文安装指南](https://github.com/zhaodongxx/Songloft-Home) · [上游 MIoT](https://github.com/songloft-org/songloft-plugin-miot)
 
-家庭版支持别名点播、原生指令分流、停止续播、多角色 AI 和收听统计。版本 2026.12.29.109 需要配套 Home 0.1.0-beta，在同一网络命名空间内通过回环接口配对。首次在 Home 登录并选好受管设备后自动配置。未配对时家庭点播不可用。原生回复可能先响，停止回执不等于实机已静音。
+**已有 Songloft？只安装这个插件就能使用原有的小米音箱功能。** 手机管理端 Home 可选。插件不会请求 Home，也不需要配置它的域名、端口或密钥。
 
-使用同一 miot 入口，会替换官方版本。先备份旧插件、数据和配置，回退时恢复旧版并检查语音规则。不要同时运行两个监听同一音箱的插件。
+| 使用方式 | 语音由谁处理 |
+|---|---|
+| 只装插件 | 默认走上游指令分发，沿用原插件页面和设置 |
+| 在 Home 的设置中启用家庭模式 | 插件保存一份角色、别名、标签和音频索引，自行判断点播、AI 和原生指令 |
+| 停止 Home | 插件继续使用最后一次成功同步的配置。更改曲库后请重新同步 |
+| 在 Home 关闭家庭模式 | 移除已发布配置，恢复默认指令分发 |
 
-构建使用 Node 22.18+，执行 npm ci、npm run build 和 npm run validate。产物为 dist/miot.jsplugin.zip。测试运行 node --experimental-strip-types --test tests/home_family.test.mjs tests/custom_voice_commands.test.mjs。下方保留上游说明。
+## 安装与回退
+
+1. 备份 Songloft 数据、原版插件和设置。请先在测试环境验证设备型号和宿主版本。
+2. 下载家庭版的 miot.jsplugin.zip，使用 Songloft 插件管理页替换原版。两者共享 miot 入口，不要同时启用。请勿为升级而删除原插件数据。
+3. 核对账号、受管音箱、歌单和定时任务。先测原有点播，再决定是否启用家庭模式。回退时恢复原插件包和对应备份。
+
+版本 2026.12.29.110 对应 Home 0.2.0-beta。旧版 109 的回调协议已移除。家庭模式需要受管设备，AI 问答还需另行配置模型。小米云可能先发声，真机兼容性以设备验证为准。
+
+## 从源码构建
+
+在 Node 22.18+ 环境执行下列命令，产物位于 dist/miot.jsplugin.zip。
+
+~~~sh
+npm ci
+npm ci --prefix frontend
+npm run build
+npm run validate
+node --experimental-strip-types --test tests/home_family.test.mjs tests/custom_voice_commands.test.mjs
+~~~
+
+本分支是基于 9bffdb6 的社区维护版本，保留 Apache-2.0 许可证与上游历史。以下为上游说明。
 
 ---
 

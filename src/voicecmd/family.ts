@@ -26,18 +26,7 @@ interface Setup {
   turns: number;
   limit: number;
 }
-async function home<T>(op: string, data: object = {}): Promise<T> {
-  const key = await songloft.storage.get("home_bridge_v1");
-  if (typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key))
-    throw Error("Home not paired");
-  const res = await fetch("http://127.0.0.1:58193/internal/" + op, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Home-Key": key },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw Error("Home unavailable");
-  return (await res.json()) as T;
-}
+import { runtime, lookup, type Profile } from "./family_state";
 export function installFamily(
   router: Router,
   dispatcher: VoiceDispatcher,
@@ -47,6 +36,7 @@ export function installFamily(
   players: PlaylistManagerMap,
   mina: MinaService,
 ) {
+  const state = runtime();
   const sessions = new Map<string, { role: string; id: string }>();
   function persona(
     k: string,
@@ -69,7 +59,7 @@ export function installFamily(
       conversation: id,
       turns: setup.turns,
       limit: setup.limit,
-      report: (v: object) => home<void>("usage", v),
+      report: (v: object) => state.record("usage", v),
     };
   }
   const windows = new Map<string, number>();
@@ -102,7 +92,7 @@ export function installFamily(
       "resuming",
     ].includes(chat.status(a, d).phase);
     const session = (windows.get(key(a, d)) || 0) > Date.now();
-    const setup = await home<Setup>("setup");
+    const setup = await state.setup();
     const triggers = setup.roles.flatMap((r) => r.words);
     const phrase = text
       .replace(/^小爱同学/, "")
@@ -119,7 +109,7 @@ export function installFamily(
       ) || (!session ? setup.roles[0] : undefined);
     const plan = await decide(text, {
       policy: { ...p, triggers, mode: p.mode === "all" ? "family" : p.mode },
-      lookup: (name, bare) => home<number[]>("lookup", { name, bare }),
+      lookup: (name, bare) => Promise.resolve(lookup(setup, name, bare)),
       playing,
       paused,
       chatting,
@@ -176,6 +166,7 @@ export function installFamily(
     return ok;
   }
   dispatcher.family = async (msg, text, current) => {
+    if (!(await state.profile())) return false;
     const a = msg.account_id,
       d = msg.device_id,
       k = key(a, d);
@@ -183,7 +174,7 @@ export function installFamily(
     if (!current() || p.mode === "native") return;
     if (stopIntent(text)) {
       traceConversation(msg, "停止音箱并取消续播");
-      void home("route", { route: "music" }).catch(() => {});
+      void state.record("route", { route: "music" }).catch(() => {});
       const done = await halt(a, d, current);
       traceConversation(msg, done ? "已下发停止" : "停止未确认");
       return;
@@ -204,7 +195,9 @@ export function installFamily(
       chatting: false,
     }));
     if (!current()) return;
-    void home("route", { route: plan.route, miss: plan.miss }).catch(() => {});
+    void state
+      .record("route", { route: plan.route, miss: plan.miss })
+      .catch(() => {});
     const record = {
       time: Date.now(),
       text: p.record ? text.slice(0, 120) : "",
@@ -263,13 +256,19 @@ export function installFamily(
       const b = chatBody(req);
       const { account: a, device: d } = await validateChatTarget(config, b);
       const k = key(a, d);
-      if (b.op === "pairHome") {
-        if (typeof b.key !== "string" || !/^[a-f0-9]{64}$/.test(b.key))
-          throw Error("Invalid pairing key");
-        if (await songloft.storage.get("home_bridge_v1") !== b.key)
-          await songloft.storage.set("home_bridge_v1", b.key);
-        return jsonResponse({ paired: true });
+      if (b.op === "publishProfile") {
+        const saved = await state.publish(b.profile as Profile | null);
+        if (!b.profile) {
+          windows.clear();
+          sessions.clear();
+          history.clear();
+        }
+        return jsonResponse(saved);
       }
+      if (b.op === "pullEvents")
+        return jsonResponse(
+          await state.pull(typeof b.ack === "string" ? b.ack : undefined),
+        );
       if (b.op === "queue" || b.op === "mode") {
         const ids = b.ids;
         if (b.op === "mode") {
@@ -318,7 +317,10 @@ export function installFamily(
         const pm = players.get(a, d);
         return jsonResponse({
           index: pm?.getStatus().current_index ?? -1,
-          songs: (pm?.getSongs() || []).map(s => ({id:s.id, title:s.title})),
+          songs: (pm?.getSongs() || []).map((s) => ({
+            id: s.id,
+            title: s.title,
+          })),
         });
       }
       if (b.op === "speaker") {
@@ -379,7 +381,7 @@ export function installFamily(
       }
       let p = await read(k);
       if (b.op === "ask") {
-        const setup = await home<Setup>("setup");
+        const setup = await state.setup();
         const role = setup.roles.find((r) => r.name === b.role);
         if (!role) throw Error("请启用角色");
         const web = "web" + k;
@@ -452,7 +454,8 @@ export function installFamily(
   });
   const timer = setInterval(() => {
     const samples = players.homeSamples();
-    if (samples.length) void home("sample", { samples }).catch(() => {});
+    if (samples.length)
+      void state.record("sample", { samples }).catch(() => {});
   }, 5000);
   return () => clearInterval(timer);
 }
