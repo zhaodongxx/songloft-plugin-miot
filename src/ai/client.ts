@@ -6,6 +6,8 @@ import { aiRequestHeaders } from '../utils/ai_headers';
 import type { HTTPStream } from '@songloft/plugin-sdk';
 import { readStreamJSON, readStreamText } from './sse';
 export interface AIRequestControl {
+  onUsage?:(data:unknown)=>void;
+  maxTokens?:number;
   streaming?: boolean;
   webSearch?: boolean;
   onSearchCompleted?: () => void;
@@ -85,6 +87,10 @@ export class AIClient {
           const streaming = kind === 'chat' && control.streaming !== false && typeof songloft.net?.httpStream === 'function';
           const request = createAIRequest(config, messages, kind, streaming, control.webSearch === true);
           const { endpoint, thinkingDisabled } = request;
+          if(control.maxTokens && config.api_protocol!=='responses'){
+            request.body.max_tokens=control.maxTokens;
+            if(streaming && /^https:\/\/api\.deepseek\.com\//i.test(endpoint))request.body.stream_options={include_usage:true};
+          }
           let stream: HTTPStream | undefined;
           let streamAnswer: string | undefined;
           const id = Symbol();
@@ -98,6 +104,7 @@ export class AIClient {
               if (!response.ok)
                 throw new Error(`AI API error: ${response.status}`);
               const data = await response.json();
+              if(data?.usage)control.onUsage?.(data.usage);
               return streamAnswer ?? request.readJSON(data, control.onSearchCompleted);
             }, streaming ? async init => {
               stream = songloft.net.httpStream!(endpoint, { ...init, timeoutMs: config.timeout * 1000 });
@@ -108,7 +115,7 @@ export class AIClient {
                 ok: response.status >= 200 && response.status < 300, status: response.status,
                 json: async () => {
                   if (!/text\/event-stream/i.test(contentType)) return await readStreamJSON(stream!, current);
-                  streamAnswer = await request.readStream(stream!, current, text => { if (current()) control.onProgress?.(text); }, control.onSearchCompleted);
+                  streamAnswer = await request.readStream(stream!, current, text => { if (current()) control.onProgress?.(text); }, control.onSearchCompleted, control.onUsage);
                   return null;
                 },
               };

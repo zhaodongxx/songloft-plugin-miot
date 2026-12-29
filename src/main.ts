@@ -3,6 +3,8 @@ import { AIChatService } from './chat/service';
 import { SpeechService } from './chat/speech';
 import { PlaybackCoordinator } from './playback/coordinator';
 import { VoiceDispatcher } from './voicecmd/dispatcher';
+let closeFamily:(()=>void)|undefined;
+import { installFamily } from './voicecmd/family';
 import { chatBody, registerChatHandlers } from './handlers/chat';
 import { WS_CHAT_PATH, handleChatWebSocket } from './ws/chat-stream';
 import { createRouter, parseQuery } from '@songloft/plugin-sdk';
@@ -200,6 +202,7 @@ async function onInit(): Promise<void> {
     playback,
   );
 
+  closeFamily=installFamily(router, voiceDispatcher, configManager, voiceEngine, aiChat, playlistManagerMap, minaService);
   const executor = new TaskExecutor(
     configManager,
     accountManager,
@@ -328,6 +331,7 @@ async function onDeinit(): Promise<void> {
   voiceEngine?.close();
   await miPlayReceiver?.close();
   await dlnaReceiver?.close();
+  closeFamily?.();
   scheduler?.stop();
   conversationMonitor?.stop();
   playlistManagerMap?.cleanup();

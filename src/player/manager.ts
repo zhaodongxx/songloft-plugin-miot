@@ -878,13 +878,14 @@ export class PlaylistManager {
    *   正确时是多余动作，判断错误时会把正在播放的音频真停掉（#449）。本地状态、续播锚点、
    *   外部恢复探测等收尾动作与主动停止完全一致。
    */
-  async stop(pushToDevice = true, isCurrent?: () => boolean, requireAccepted = false): Promise<boolean> {
+  async stop(pushToDevice = true, isCurrent?: () => boolean, requireAccepted = false, monitorResume = true): Promise<boolean> {
     if (isCurrent?.() === false) return false;
     this.invalidateInteraction();
-    return this.trackPlayback(() => this.stopInternal(pushToDevice, isCurrent, requireAccepted));
+    return this.trackPlayback(() => this.stopInternal(pushToDevice, isCurrent, requireAccepted, monitorResume));
   }
 
-  private async stopInternal(pushToDevice: boolean, isCurrent: (() => boolean) | undefined, requireAccepted: boolean): Promise<boolean> {
+  private async stopInternal(pushToDevice: boolean, isCurrent: (() => boolean) | undefined, requireAccepted: boolean, monitorResume: boolean): Promise<boolean> {
+    if (!monitorResume) this.stopResumePoll();
     const stoppedPositionSec = this.state === 'playing'
       ? Math.max(0, this.getPosition())
       : this.state === 'paused'
@@ -922,7 +923,7 @@ export class PlaylistManager {
     // 清掉重载续播锚点：停止之后重载不该再自动出声（#96）
     await this.persistState(false, stoppedPositionSec);
 
-    if (stopIsCurrent() && this.state === 'stopped') this.startResumePoll();
+    if (monitorResume && stopIsCurrent() && this.state === 'stopped') this.startResumePoll();
     return accepted && stopIsCurrent() && this.state === 'stopped';
   }
 
@@ -4484,6 +4485,12 @@ export class PlaylistManagerMap {
   }
 
   /** 返回所有活跃的临时歌单信息（供歌单列表接口追加） */
+  homeSamples(){
+    return Array.from(new Set(this.managers.values())).flatMap(m=>{
+      const p=m.getStatus();
+      return p.is_playing && p.current_song ? [{device:m.getPrimary().device_id,id:p.current_song.id,pos:p.position,duration:p.duration,speed:p.speed}] : [];
+    });
+  }
   getTempPlaylists(): { id: number; name: string; songCount: number }[] {
     const result: { id: number; name: string; songCount: number }[] = [];
     for (const manager of this.managers.values()) {

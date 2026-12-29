@@ -91,6 +91,8 @@ export function chatConnection(config: ChatConfig, analysis: AIConfig): AIConnec
 }
 export type ChatPhase = 'queued' | 'preparing' | 'generating' | 'speaking' | 'resuming' | 'completed' | 'cancelled' | 'failed' | 'unknown';
 export interface ChatTurn {
+  role?:string;
+  conversation?:string;
   id: string;
   user: string;
   assistant: string;

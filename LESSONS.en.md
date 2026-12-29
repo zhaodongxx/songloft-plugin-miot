@@ -680,3 +680,15 @@ Include rule, scope, full owner/repo#number, failure/fix commit SHAs, actual val
 - Done right: `player_transition` covers idle 0/2/3, seek/speed, single misreports, repeated cache, query failures, resumed progress, and foreign durations. `player_failures` uses the logged 593/651-second durations and asserts actual next URLs, natural completion of two successive episodes, failure markers, TTS, and subsequent timers. All 16 new completion scenarios failed for delayed transitions against an isolated old implementation; all 840 tests pass with the fix. Real-speaker listening was not run; simulated clocks do not prove seamless audio.
 - Duration boundary: this log shows 651 seconds in metadata and 723.289 seconds for the device stream, while position still advances to 732 seconds. Neither duration alone proves completion or justifies writing device duration into song metadata. Actual source differences still require the real device/original audio to verify.
 - Seen 1× (2026-10-13). Status: lesson; existing regression requirements remain in the transition matrix in [AGENTS.en.md](AGENTS.en.md).
+
+### Verify family chat accounting per protocol
+
+- During a live text test of family build 2026.12.27.103, a Responses stream completed without usage reaching the family meter. Chat Completions with include_usage reported 110 input and 3 output tokens. Check usage-only frames, unknown values and deduplication separately from answer completion. Seen 1× (2026-12-27).
+
+### Interrupt the native answer before starting a family source
+
+- In build .103 three matched voice requests had both a native preview response and a local media fetch. Two were followed by separate toggle requests. A fetch cannot prove audible ownership. Build .104 awaits both guarded interrupt rounds after local resolution and before pushing audio. Test supersession, failed interrupts and ordinary pause independently. Physical audio not verified. Seen 1× (2026-12-27).
+
+### Explicit stops take precedence over unmatched resume
+
+- Family build .104 classified a shutdown utterance as unmatched, then pushed another stream four seconds later. Local queue status alone cannot show native playback. Build .105 handles explicit stop before fallback, AI and media matching, cancels pending resume and sleep timers, ends chat without restoring music, suppresses post-stop resume polling and stops the device. Cover missing queues, active playback and smart-home requests. Seen 1× (2026-12-27).

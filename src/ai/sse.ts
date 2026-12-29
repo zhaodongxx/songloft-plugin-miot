@@ -44,12 +44,13 @@ export class SSEParser {
   }
 }
 
-export async function readChatStream(stream: HTTPStream, current: () => boolean, progress: (text: string) => void): Promise<string> {
+export async function readChatStream(stream: HTTPStream, current: () => boolean, progress: (text: string) => void, _search?:()=>void, usage?:(data:unknown)=>void): Promise<string> {
   let answer = '', done = false, finished = false;
   const parser = new SSEParser(data => {
     if (done) return;
     if (data.trim() === '[DONE]') { done = true; return; }
     const frame = JSON.parse(data);
+    if(frame?.usage) usage?.(frame.usage);
     if (frame?.error) throw new Error('AI 流式响应返回错误');
     const choice = frame?.choices?.find((item: { index?: number }) => item.index === 0 || item.index === undefined);
     if (!choice) return; // usage-only frame or keep-alive

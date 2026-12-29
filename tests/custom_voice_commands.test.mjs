@@ -517,3 +517,27 @@ test('/custom-commands routes validate and persist commands', async () => {
   const listed = await routes.get('GET /custom-commands')({});
   assert.equal(listed.body.data.commands[0].note, '周董');
 });
+
+for (const type of ['home_song','home_list','home_group','home_artist']) {
+  test('family takeover before '+type, async () => {
+    const song={id:120,type:'local'}, events=[];
+    songloft.songs={getById:async()=>song};
+    const play=async()=>{events.push('play');return true};
+    const pm={getPrimary:()=>({}),play,playStandaloneSong:play,playWithSongs:play,pause:play};
+    let status='accepted',live=true,states=[0];
+    const service=Object.assign(Object.create(MusicCommandService.prototype),{
+      enabled:true,playlistManagerMap:{getOrCreate:async()=>pm},
+      indexingManager:{loadLibrarySongsByArtist:async()=>[song]},
+      minaService:{textToSpeech:async()=>events.push('ack'),getPlayState:async()=>({status:states.shift()}),interruptAnswer:async()=>{events.push('stop');await Promise.resolve();if(status==='cancelled')live=false;return {status,stop_rounds:2}}}
+    });
+    const run=()=>service.runFamily('a','d',[{type,value:type==='home_song'?'120':type==='home_list'?'10':'[120]'}],()=>live);
+    await run();assert.deepEqual(events.splice(0),['ack','stop','play']);
+    states=[1,2];await run();assert.deepEqual(events.splice(0),['ack','stop','stop','play']);
+    states=[1,1];await assert.rejects(run());assert.deepEqual(events.splice(0),['ack','stop','stop']);
+    states=[-1,-1];await assert.rejects(run());assert.deepEqual(events.splice(0),['ack','stop']);
+    await service.runFamily('a','d',[{type:'pause'}],()=>live);
+    assert.deepEqual(events.splice(0),['play']);
+    status='failed';await assert.rejects(run());assert.deepEqual(events.splice(0),['ack','stop']);
+    status='cancelled';await run();assert.deepEqual(events,['ack','stop']);
+  });
+}

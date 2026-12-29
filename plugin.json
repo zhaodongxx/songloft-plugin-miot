@@ -1,14 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/songloft-org/plugin-toolchain/main/schemas/plugin.schema.json",
-  "name": "智能音箱",
-  "version": "2026.12.26.0",
-  "description": "通过 MIoT 协议把歌曲投放到智能音箱设备",
-  "author": "Songloft Team",
-  "homepage": "https://github.com/songloft-org/songloft-plugin-miot",
+  "name": "家庭音箱 · Home",
+  "version": "2026.12.29.109",
+  "description": "Songloft Home 非官方增强版，支持家庭曲库、语音分流与 AI 角色",
+  "author": "zhaodongxx (community fork of Songloft Team)",
+  "homepage": "https://github.com/zhaodongxx/songloft-plugin-miot/tree/home/realtime",
   "license": "Apache-2.0",
   "icon": "icon.svg",
   "entryPath": "miot",
-  "main": "main.js",
+  "main": "main.jsc",
   "minHostVersion": "2.13.17",
   "renderEngine": "lynx",
   "permissions": [
@@ -28,10 +28,7 @@
     "/dlna",
     "/miplay/live"
   ],
-  "updateUrl": "https://raw.githubusercontent.com/songloft-org/songloft-plugin-miot/main/plugin.json",
-  "download_url": "https://github.com/songloft-org/songloft-plugin-miot/releases/download/v2026.12.26.0/miot.jsplugin.zip",
-  "entryHash": "f871bfa23a23c304279b6f5d0648a0442786574542019c2706d12e567a2ab094",
-  "zipHash": "590d8b3932c5d86ed8664c9c81fc0a43b91c705835c4e0b9810245d7775f61f1",
-  "releaseSource": "a18e58a949b511accf85b798f391c6686e4951e1",
-  "staticHash": false
+  "staticHash": false,
+  "entryHash": "1ba24a845a6815e90e3f777239f32de7311161b6c47052e2ada471974c2bc8b4",
+  "zipHash": "eaafb23d60cdf8f96d98eb2384fe58d7cc23ec8f28f8ee646794a99e5c219126"
 }

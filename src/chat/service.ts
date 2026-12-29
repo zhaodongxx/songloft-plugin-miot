@@ -5,7 +5,9 @@ import { SpeechService } from './speech';
 import type { PlaybackCoordinator, InteractionToken } from '../playback/coordinator';
 import { chatConnection, chatScope } from './types';
 import type { ChatConfig, ChatPhase, ChatStatus, ChatTurn } from './types';
+export interface Persona {name:string; prompt:string; conversation:string; turns:number; limit:number; report:(v:object)=>Promise<void>}
 interface Task {
+  persona?:Persona;
   scope: string;
   token: InteractionToken;
   turn: ChatTurn;
@@ -64,7 +66,7 @@ export class AIChatService {
     }
     songloft.log.info(`[AIChat] task=${task.turn.id} phase=${phase}`);
   }
-  async submit(account: string, device: string, text: string, speak = true, current = () => true): Promise<string> {
+  async submit(account: string, device: string, text: string, speak = true, current = () => true, persona?:Persona): Promise<string> {
     if (this.closed)
       throw new Error('插件正在停止');
     if (typeof text !== 'string' || !text.trim() || text.length > 2000)
@@ -91,7 +93,7 @@ export class AIChatService {
     }
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const token = this.playback.token(id, account, device);
-    const task: Task = { scope, token, config, speak, turn: { id, user: text.trim(), assistant: '', phase: 'queued', created_at: Date.now() } };
+    const task: Task = { scope, token, config:persona?{...config,system_prompt:persona.prompt,context_turns:persona.turns,summary_enabled:false,memory_enabled:false}:config, speak, persona, turn: { ...(persona?{role:persona.name,conversation:persona.conversation}:{}), id, user: text.trim(), assistant: '', phase: 'queued', created_at: Date.now() } };
     token.onCancel = () => {
       this.client.cancelScope(scope);
       this.publish(task, 'cancelled');
@@ -124,10 +126,18 @@ export class AIChatService {
         if (generating || !current()) return;
         generating = (async () => {
           const connection = chatConnection(task.config, await this.config.getAIConfig());
+          const prompt=task.turn.user;
+          const persona=task.persona;
+          const view=persona?{...snapshot,summary:"",memories:[],history:snapshot.history.filter(t=>t.conversation===persona.conversation && t.role===persona.name)}:{...snapshot,history:snapshot.history.filter(t=>!t.role)};
+          let usage:unknown;
+          const begin=Date.now();
           if (!current()) throw new Error('任务已取消');
           songloft.log.info(`[AIChat] task=${task.turn.id} model_start_ms=${Date.now() - started}`);
-          return await this.client.request(connection, this.memory.messages(snapshot, task.config, task.turn.user), 'chat', current, task.scope, {
+          let ok=false;
+          try {
+          const answer=await this.client.request(connection, this.memory.messages(view, task.config, prompt), 'chat', current, task.scope, {
             streaming: task.config.streaming_enabled,
+            ...(persona?{maxTokens:persona.limit,onUsage:(u:unknown)=>{usage=u}}:{}),
             webSearch: task.config.web_search_enabled,
             onProgress: text => {
               if (!current()) return;
@@ -143,6 +153,11 @@ export class AIChatService {
               }
             },
           });
+          ok=true;
+          return answer;
+          } finally {
+            if(persona)void persona.report({id:task.turn.id,role:persona.name,session:persona.conversation,model:connection.model,ms:Date.now()-begin,ok,usage}).catch(()=>{});
+          }
         })();
         void generating.then(() => { generated = true; }, () => { generated = true; });
       };

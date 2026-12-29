@@ -322,6 +322,87 @@ export class MusicCommandService {
     return this.processMessage(msg, options);
   }
 
+  async familyNotice(a:string,d:string,text:string,current:()=>boolean) {
+    await this.withVoiceFeedbackResume(a,d,()=>this.minaService.textToSpeech(a,d,text,current).then(()=>{}),current);
+  }
+  async runFamily(account:string, device:string, steps:NonNullable<VoiceCommand['actions']>, current:()=>boolean):Promise<void> {
+    // Only a resolved family source may replace Xiaomi playback. Wait for both
+    // stop rounds before pushing the URL, never schedule a stop after playback.
+    let ready = false;
+    const takeOver = async () => {
+      const live = () => current() && this.enabled;
+      if (!live()) return false;
+      if (ready) return true;
+      // The native reply can use a separate speech channel. Replace it with
+      // a short acknowledgement before stopping the media it can launch.
+      const speech = await this.minaService.textToSpeech(account, device, '好', live);
+      if (!live()) return false;
+      const result = await this.minaService.interruptAnswer(account, device, live);
+      songloft.log.info('[HomeMusic] interrupt=' + result.status + ' rounds=' + result.stop_rounds);
+      if (!live() || result.status === 'cancelled') return false;
+      if (result.status !== 'accepted') throw Error('未能停止原生播报');
+      // Accepted stop requests do not prove that a pending preview stayed off.
+      for (let probe = 0; probe < 2; probe++) {
+        await new Promise(resolve => setTimeout(resolve, 650));
+        if (!live()) return false;
+        const { status } = await this.minaService.getPlayState(account, device, { verify: true });
+        songloft.log.info('[HomeMusic] ack=' + speech + ' probe=' + probe + ' state=' + status);
+        if (!live()) return false;
+        if ([0, 2, 3].includes(status)) {
+          ready = true;
+          return true;
+        }
+        if (!probe && status === 1) {
+          const retry = await this.minaService.interruptAnswer(account, device, live);
+          if (!live() || retry.status === 'cancelled') return false;
+          if (retry.status !== 'accepted') break;
+        }
+      }
+      throw Error('未确认原生播放已停止');
+    };
+    for(const step of steps){
+      if(!current() || !this.enabled)return;
+      const pm=await this.playlistManagerMap.getOrCreate(account,device);
+      if(!current())return;
+      let ok=true;
+      if(step.type==='home_list'){
+        const id=Number(step.value), episode=Number(step.artist);
+        const prior=episode?null:await resolvePlaylistResumeStart(this.configManager,pm.getPrimary(),id);
+        if(!current())return;
+        if(!await takeOver())return;
+        ok=prior?.songId?await pm.playPlaylistFromSong(id,prior.songId,undefined,prior.songIndex,current,prior.positionSec):await pm.play(id,episode?episode-1:prior?.songIndex||0,undefined,{isCurrent:current});
+      }else if(step.type==='home_song'){
+        const song=await songloft.songs.getById(Number(step.value));
+        if(!song||song.type!=='local'||!current())throw Error('音频已变化');
+        if(!await takeOver())return;
+        ok=await pm.playStandaloneSong(song,this.indexingManager,current);
+      }else if(step.type==='home_group'){
+        const songs=[];
+        for(const id of JSON.parse(step.value||'[]')){
+          if(!current())return;
+          const s=await songloft.songs.getById(id);
+          if(s?.type==='local')songs.push(s);
+        }
+        if(!songs.length||!current())throw Error('本地内容已变化');
+        if(!await takeOver())return;
+        ok=await pm.playWithSongs(songs,0,'order',step.artist,undefined,current,true);
+      }else if(step.type==='home_artist'){
+        const songs=await this.indexingManager.loadLibrarySongsByArtist(step.artist||'',current);
+        const ids:number[]=JSON.parse(step.value||'[]');
+        const local=songs.filter(x=>ids.includes(x.id));
+        if(!local.length||!current())throw Error('歌手曲库已变化');
+        if(!await takeOver())return;
+        ok=await pm.playWithSongs(local,0,'order',step.artist,step.artist,current,true);
+      }else if(step.type==='repeat')ok=await pm.playAtIndex(pm.getStatus().current_index,current);
+      else if(step.type==='pause')ok=await pm.pause(current);
+      else if(step.type==='next')ok=await pm.next(current);
+      else if(step.type==='previous')ok=await pm.previous(current);
+      else if(step.type==='stop'){this.cancelSleepTimer(account,device);ok=await pm.stop(true,current);}
+      else if(step.type==='resume')ok=await pm.resumePlayback({isCurrent:current});
+      else await this.executeCustomCommand({type:'custom',enabled:true,keywords:['家庭规则'],actions:[step]},account,device,{current});
+      if(!ok)throw Error('设备未确认');
+    }
+  }
   private async processMessage(msg: ConversationMessage, options: MessageOptions): Promise<boolean> {
     // 从 AskMessage 中提取 query
     const query = this.extractQuery(msg);
